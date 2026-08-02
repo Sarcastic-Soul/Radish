@@ -1,0 +1,24 @@
+version: '3.8'
+
+services:
+  radish-master:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: radish-master
+    ports:
+      - "6379:6379"
+      - "6380:6380"
+    restart: unless-stopped
+
+  radish-replica:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: radish-replica
+    command: ["java", "-cp", "/app/out", "com.radish.Main", "6390"]
+    ports:
+      - "6390:6390"
+    depends_on:
+      - radish-master
+    restart: unless-stopped

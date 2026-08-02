@@ -5,7 +5,9 @@ import com.radish.config.ServerConfig;
 import com.radish.http.AdminHttpServer;
 import com.radish.persistence.AofLoader;
 import com.radish.persistence.AofWriter;
+import com.radish.persistence.RdbLoader;
 import com.radish.pubsub.PubSubManager;
+import com.radish.replication.ReplicationManager;
 import com.radish.storage.InMemoryStorage;
 
 import java.io.IOException;
@@ -33,6 +35,7 @@ public class RadishServer {
     private final ServerConfig config;
     private final InMemoryStorage storage;
     private final PubSubManager pubSubManager;
+    private final ReplicationManager replicationManager;
     private CommandDispatcher dispatcher;
     private final ConnectionManager connectionManager;
     private final AtomicBoolean running = new AtomicBoolean(false);
@@ -47,10 +50,21 @@ public class RadishServer {
         this.storage = new InMemoryStorage(config.getMaxKeys());
         this.pubSubManager = new PubSubManager();
         this.connectionManager = new ConnectionManager();
+        this.replicationManager = new ReplicationManager();
+        this.storage.setReplicationManager(replicationManager);
     }
 
     public void start() {
-        this.dispatcher = new CommandDispatcher(storage, pubSubManager, null);
+        if (config.isRdbEnabled()) {
+            RdbLoader rdbLoader = new RdbLoader(config.getRdbFilePath(), storage);
+            rdbLoader.load();
+        }
+
+        this.dispatcher = new CommandDispatcher(storage, pubSubManager, null, config.getRdbFilePath(), replicationManager, config.getPort());
+
+        if (config.getMasterHost() != null && config.getMasterPort() > 0) {
+            replicationManager.connectToMaster(config.getMasterHost(), config.getMasterPort(), config.getPort(), storage, dispatcher);
+        }
 
         if (config.isAofEnabled()) {
             AofLoader loader = new AofLoader(config.getAofFilePath(), dispatcher);

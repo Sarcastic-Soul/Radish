@@ -14,6 +14,10 @@ public class ServerConfig {
     private boolean aofEnabled = true;
     private String aofFilePath = "radish.aof";
 
+    // RDB snapshot persistence
+    private boolean rdbEnabled = true;
+    private String rdbFilePath = "dump.rdb";
+
     // Active expiry
     private int expiryDaemonIntervalSeconds = 10;
 
@@ -23,6 +27,15 @@ public class ServerConfig {
 
     // LRU Eviction
     private int maxKeys = -1; // -1 means no limit
+
+    // Replication
+    private String masterHost = null; // null means standalone/master
+    private int masterPort = -1;
+
+    // TLS / SSL Encryption
+    private int tlsPort = -1; // -1 means TLS disabled
+    private String tlsKeyStorePath = null;
+    private String tlsKeyStorePassword = null;
 
     // Getters & Setters
 
@@ -41,6 +54,12 @@ public class ServerConfig {
     public String getAofFilePath() { return aofFilePath; }
     public void setAofFilePath(String aofFilePath) { this.aofFilePath = aofFilePath; }
 
+    public boolean isRdbEnabled() { return rdbEnabled; }
+    public void setRdbEnabled(boolean rdbEnabled) { this.rdbEnabled = rdbEnabled; }
+
+    public String getRdbFilePath() { return rdbFilePath; }
+    public void setRdbFilePath(String rdbFilePath) { this.rdbFilePath = rdbFilePath; }
+
     public int getExpiryDaemonIntervalSeconds() { return expiryDaemonIntervalSeconds; }
     public void setExpiryDaemonIntervalSeconds(int s) { this.expiryDaemonIntervalSeconds = s; }
 
@@ -49,4 +68,19 @@ public class ServerConfig {
 
     public int getAdminApiPort() { return adminApiPort; }
     public void setAdminApiPort(int adminApiPort) { this.adminApiPort = adminApiPort; }
+
+    public String getMasterHost() { return masterHost; }
+    public void setMasterHost(String masterHost) { this.masterHost = masterHost; }
+
+    public int getMasterPort() { return masterPort; }
+    public void setMasterPort(int masterPort) { this.masterPort = masterPort; }
+
+    public int getTlsPort() { return tlsPort; }
+    public void setTlsPort(int tlsPort) { this.tlsPort = tlsPort; }
+
+    public String getTlsKeyStorePath() { return tlsKeyStorePath; }
+    public void setTlsKeyStorePath(String tlsKeyStorePath) { this.tlsKeyStorePath = tlsKeyStorePath; }
+
+    public String getTlsKeyStorePassword() { return tlsKeyStorePassword; }
+    public void setTlsKeyStorePassword(String tlsKeyStorePassword) { this.tlsKeyStorePassword = tlsKeyStorePassword; }
 }

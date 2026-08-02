@@ -41,7 +41,13 @@ public class AofLoader {
                 RespParser parser = new RespParser();
                 
                 while (buffer.hasRemaining()) {
-                    RespCommand command = parser.parse(buffer);
+                    RespCommand command;
+                    try {
+                        command = parser.parse(buffer);
+                    } catch (com.radish.protocol.ProtocolException pe) {
+                        System.err.println("[AOF] Malformed AOF frame encountered: " + pe.getMessage());
+                        break;
+                    }
                     if (command == null) break;
                     dispatcher.dispatch(command);
                     count++;

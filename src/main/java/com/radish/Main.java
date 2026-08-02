@@ -1,7 +1,11 @@
 package com.radish;
 
-import com.radish.server.RadishServer;
+import com.radish.config.ConfigFileParser;
 import com.radish.config.ServerConfig;
+import com.radish.server.RadishServer;
+
+import java.io.File;
+import java.io.IOException;
 
 /**
  * Entry point for the Radish server.
@@ -28,13 +32,33 @@ public class Main {
 
         ServerConfig config = new ServerConfig();
 
-        // Allow port override via command-line argument
         if (args.length >= 1) {
-            try {
-                config.setPort(Integer.parseInt(args[0]));
-            } catch (NumberFormatException e) {
-                System.err.println("Invalid port number: " + args[0]);
-                System.exit(1);
+            File file = new File(args[0]);
+            if (file.exists() && (args[0].endsWith(".conf") || file.isFile())) {
+                try {
+                    System.out.println("[CONFIG] Loading configuration from file: " + file.getAbsolutePath());
+                    config = ConfigFileParser.parse(file);
+                } catch (IOException e) {
+                    System.err.println("[CONFIG] Failed to parse config file: " + e.getMessage());
+                    System.exit(1);
+                }
+            } else {
+                try {
+                    config.setPort(Integer.parseInt(args[0]));
+                } catch (NumberFormatException e) {
+                    System.err.println("Invalid port or config file path: " + args[0]);
+                    System.exit(1);
+                }
+            }
+        } else {
+            File defaultConfig = new File("radish.conf");
+            if (defaultConfig.exists()) {
+                try {
+                    System.out.println("[CONFIG] Loading default configuration file: radish.conf");
+                    config = ConfigFileParser.parse(defaultConfig);
+                } catch (IOException e) {
+                    System.err.println("[CONFIG] Failed to parse radish.conf: " + e.getMessage());
+                }
             }
         }
 

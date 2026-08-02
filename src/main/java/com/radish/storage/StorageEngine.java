@@ -84,11 +84,31 @@ public interface StorageEngine {
      */
     int zrem(String key, String member);
 
+    // ── Extended String operations ─────────────────────────────────
+
+    boolean setnx(String key, String value);
+
+    void setex(String key, long seconds, String value);
+
+    void psetex(String key, long milliseconds, String value);
+
+    String getset(String key, String value);
+
     // ── Expiry operations ──────────────────────────────────────────
 
     boolean expire(String key, long seconds);
 
+    boolean expireAt(String key, long unixTimeSeconds);
+
+    boolean pexpire(String key, long milliseconds);
+
+    boolean pexpireAt(String key, long unixTimeMillis);
+
+    boolean persist(String key);
+
     long ttl(String key);
+
+    long pttl(String key);
 
     // ── Utility operations ─────────────────────────────────────────
 
@@ -100,6 +120,9 @@ public interface StorageEngine {
 
     /** Returns all keys matching the given glob-style pattern. */
     Set<String> keys(String pattern);
+
+    /** Scans active keys starting from cursor matching pattern. */
+    ScanResult scan(long cursor, String matchPattern, int count);
 
     /** Removes all keys from the store. */
     void flushAll();

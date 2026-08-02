@@ -6,6 +6,8 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import com.radish.transaction.WatchManager;
+
 /**
  * Thread-safe in-memory implementation of {@link StorageEngine}.
  *
@@ -19,6 +21,7 @@ public class InMemoryStorage implements StorageEngine {
     private final long startTimeMillis = System.currentTimeMillis();
     private final int maxKeys;
     private Iterator<Map.Entry<String, Entry>> evictionScanner = null;
+    private WatchManager watchManager;
 
     public InMemoryStorage() {
         this(-1);
@@ -26,6 +29,20 @@ public class InMemoryStorage implements StorageEngine {
 
     public InMemoryStorage(int maxKeys) {
         this.maxKeys = maxKeys;
+    }
+
+    public void setWatchManager(WatchManager watchManager) {
+        this.watchManager = watchManager;
+    }
+
+    public WatchManager getWatchManager() {
+        return watchManager;
+    }
+
+    private void touch(String key) {
+        if (watchManager != null && key != null) {
+            watchManager.touch(key);
+        }
     }
 
     // ── Internal helpers ───────────────────────────────────────────
@@ -118,7 +135,47 @@ public class InMemoryStorage implements StorageEngine {
     @Override
     public void set(String key, String value) {
         store.put(key, new Entry(value));
+        touch(key);
         evictLruIfNeeded();
+    }
+
+    @Override
+    public boolean setnx(String key, String value) {
+        Entry existing = getEntry(key);
+        if (existing != null) {
+            return false;
+        }
+        store.put(key, new Entry(value));
+        touch(key);
+        evictLruIfNeeded();
+        return true;
+    }
+
+    @Override
+    public void setex(String key, long seconds, String value) {
+        Entry entry = new Entry(value);
+        entry.setExpiryTimeMillis(System.currentTimeMillis() + (seconds * 1000));
+        store.put(key, entry);
+        touch(key);
+        evictLruIfNeeded();
+    }
+
+    @Override
+    public void psetex(String key, long milliseconds, String value) {
+        Entry entry = new Entry(value);
+        entry.setExpiryTimeMillis(System.currentTimeMillis() + milliseconds);
+        store.put(key, entry);
+        touch(key);
+        evictLruIfNeeded();
+    }
+
+    @Override
+    public String getset(String key, String value) {
+        String oldVal = get(key);
+        store.put(key, new Entry(value));
+        touch(key);
+        evictLruIfNeeded();
+        return oldVal;
     }
 
     @Override
@@ -135,7 +192,9 @@ public class InMemoryStorage implements StorageEngine {
 
     @Override
     public boolean delete(String key) {
-        return store.remove(key) != null;
+        boolean removed = store.remove(key) != null;
+        if (removed) touch(key);
+        return removed;
     }
 
     // ── Integer operations ─────────────────────────────────────────
@@ -386,9 +445,34 @@ public class InMemoryStorage implements StorageEngine {
 
     @Override
     public boolean expire(String key, long seconds) {
+        return pexpire(key, seconds * 1000);
+    }
+
+    @Override
+    public boolean expireAt(String key, long unixTimeSeconds) {
+        return pexpireAt(key, unixTimeSeconds * 1000);
+    }
+
+    @Override
+    public boolean pexpire(String key, long milliseconds) {
+        return pexpireAt(key, System.currentTimeMillis() + milliseconds);
+    }
+
+    @Override
+    public boolean pexpireAt(String key, long unixTimeMillis) {
         Entry entry = getEntry(key);
         if (entry == null) return false;
-        entry.setExpiryTimeMillis(System.currentTimeMillis() + (seconds * 1000));
+        entry.setExpiryTimeMillis(unixTimeMillis);
+        touch(key);
+        return true;
+    }
+
+    @Override
+    public boolean persist(String key) {
+        Entry entry = getEntry(key);
+        if (entry == null || !entry.hasExpiry()) return false;
+        entry.setExpiryTimeMillis(-1);
+        touch(key);
         return true;
     }
 
@@ -399,6 +483,15 @@ public class InMemoryStorage implements StorageEngine {
         if (entry.isExpired()) { store.remove(key); return -2; }
         if (!entry.hasExpiry()) return -1;
         return Math.max((entry.getExpiryTimeMillis() - System.currentTimeMillis()) / 1000, 0);
+    }
+
+    @Override
+    public long pttl(String key) {
+        Entry entry = store.get(key);
+        if (entry == null) return -2;
+        if (entry.isExpired()) { store.remove(key); return -2; }
+        if (!entry.hasExpiry()) return -1;
+        return Math.max(entry.getExpiryTimeMillis() - System.currentTimeMillis(), 0);
     }
 
     // ── Utility operations ─────────────────────────────────────────
@@ -436,7 +529,45 @@ public class InMemoryStorage implements StorageEngine {
     }
 
     @Override
+    public ScanResult scan(long cursor, String matchPattern, int count) {
+        if (count <= 0) count = 10;
+        String regex = (matchPattern == null || matchPattern.isEmpty() || matchPattern.equals("*"))
+                ? ".*" : globToRegex(matchPattern);
+        Pattern compiled = Pattern.compile(regex);
+
+        List<String> activeKeys = store.keySet().stream()
+                .filter(k -> {
+                    Entry e = store.get(k);
+                    return e != null && !e.isExpired();
+                })
+                .sorted()
+                .collect(Collectors.toList());
+
+        if (cursor < 0 || cursor >= activeKeys.size()) {
+            return new ScanResult(0, Collections.emptyList());
+        }
+
+        List<String> matched = new ArrayList<>();
+        int startIndex = (int) cursor;
+        int nextIndex = startIndex;
+
+        while (nextIndex < activeKeys.size() && matched.size() < count) {
+            String key = activeKeys.get(nextIndex);
+            if (compiled.matcher(key).matches()) {
+                matched.add(key);
+            }
+            nextIndex++;
+        }
+
+        long nextCursor = (nextIndex >= activeKeys.size()) ? 0 : nextIndex;
+        return new ScanResult(nextCursor, matched);
+    }
+
+    @Override
     public void flushAll() {
+        if (watchManager != null) {
+            store.keySet().forEach(this::touch);
+        }
         store.clear();
     }
 
@@ -445,6 +576,12 @@ public class InMemoryStorage implements StorageEngine {
         return (int) store.entrySet().stream()
                 .filter(e -> !e.getValue().isExpired())
                 .count();
+    }
+
+    private com.radish.replication.ReplicationManager replicationManager;
+
+    public void setReplicationManager(com.radish.replication.ReplicationManager replicationManager) {
+        this.replicationManager = replicationManager;
     }
 
     @Override
@@ -456,8 +593,20 @@ public class InMemoryStorage implements StorageEngine {
         stats.put("connected_clients", "N/A");
         stats.put("used_memory_human", formatMemory(Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()));
         stats.put("total_commands_processed", String.valueOf(commandCount.get()));
-        stats.put("keyspace_hits", "N/A");
-        stats.put("keyspace_misses", "N/A");
+
+        if (replicationManager != null) {
+            stats.put("role", replicationManager.isMaster() ? "master" : "slave");
+            if (replicationManager.isMaster()) {
+                stats.put("connected_slaves", String.valueOf(replicationManager.getConnectedReplicasCount()));
+            } else {
+                stats.put("master_host", replicationManager.getMasterHost());
+                stats.put("master_port", String.valueOf(replicationManager.getMasterPort()));
+            }
+        } else {
+            stats.put("role", "master");
+            stats.put("connected_slaves", "0");
+        }
+
         stats.put("db0_keys", String.valueOf(dbSize()));
         return stats;
     }
@@ -524,6 +673,10 @@ public class InMemoryStorage implements StorageEngine {
             return all.subList(start, stop + 1).stream()
                     .map(SortedSetEntry::getMember)
                     .collect(Collectors.toList());
+        }
+
+        public Set<SortedSetEntry> getOrderedEntries() {
+            return new TreeSet<>(ordered);
         }
 
         public int size() { return scores.size(); }

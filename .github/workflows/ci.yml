@@ -1,0 +1,39 @@
+name: Radish CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Compile Java Sources
+        run: |
+          mkdir -p out
+          find src -name "*.java" | xargs javac -d out
+
+      - name: Run Unit & Integration Test Suites
+        run: |
+          java -cp out com.radish.test.RespParserUnitTest
+          java -cp out com.radish.test.CommandHandlerUnitTest
+          java -cp out com.radish.test.ConfigFileParserTest
+          java -cp out com.radish.test.FuzzTest
+          java -cp out com.radish.test.Resp3Test
+          java -cp out com.radish.test.ReplicationTest
+          java -cp out com.radish.test.RdbPersistenceTest
+          java -cp out com.radish.test.CommandExtensionTest
+          java -cp out com.radish.test.ConcurrencyTest
+          java -cp out com.radish.test.StressTest
