@@ -2,87 +2,54 @@
 
 ```mermaid
 graph TD
-    %% Clients & Externals
-    subgraph Clients["Clients & Network Layer"]
-        CLI["redis-cli / SDKs"]
-        CustomCLI["Radish Custom CLI"]
-        WebBrowser["Web Dashboard (Port 6380)"]
-        ReplicaNode["Follower Nodes (Port 6390)"]
+    %% Styling Definitions for Excalidraw & Mermaid
+    classDef clientStyle fill:#dbeafe,stroke:#2563eb,stroke-width:2px,color:#1e40af;
+    classDef serverStyle fill:#f3e8ff,stroke:#9333ea,stroke-width:2px,color:#6b21a8;
+    classDef storageStyle fill:#ffe4e6,stroke:#e11d48,stroke-width:2px,color:#9f1239;
+    classDef persistStyle fill:#d1fae5,stroke:#059669,stroke-width:2px,color:#065f46;
+
+    %% 1. Clients
+    subgraph Clients ["1. Clients & Connections"]
+        CLI["redis-cli / Client Apps"]:::clientStyle
+        CustomCLI["Radish Custom CLI"]:::clientStyle
+        WebUI["Web Dashboard (Port 6380)"]:::clientStyle
     end
 
-    %% Network & Server Layer
-    subgraph ServerLayer["NIO Network & Event Loop Server"]
-        Config["ConfigFileParser (radish.conf / TLS)"]
-        Server["RadishServer (NIO Selector Event Loop)"]
-        NioSession["NioSession (Stateful Non-Blocking Buffer & Protocol State)"]
-        ConnectionMgr["ConnectionManager"]
-        ActiveExpiry["ActiveExpiryDaemon (Probabilistic Sweeper)"]
+    %% 2. Server & RESP Engine
+    subgraph Server ["2. NIO Event Loop & RESP Engine"]
+        NioServer["RadishServer (NIO Selector Loop)"]:::serverStyle
+        RespParser["RESP2 / RESP3 Protocol Parser"]:::serverStyle
+        Dispatcher["Command Dispatcher (35+ Commands)"]:::serverStyle
     end
 
-    %% Protocol Engine
-    subgraph ProtocolLayer["RESP2 / RESP3 Protocol Engine"]
-        RespParser["RespParser (Zero-Copy Frame Parser & ProtocolException Recovery)"]
-        RespEncoder["RespEncoder (Dual-Mode RESP2 / RESP3 Types: %, ~, >, ,, #, _)"]
-        HelloCmd["HelloCommand (Protocol Negotiation)"]
+    %% 3. Storage & Concurrency
+    subgraph Storage ["3. In-Memory Storage & Execution"]
+        Memory["ConcurrentHashMap Storage"]:::storageStyle
+        Transactions["Transactions & Optimistic Lock (MULTI / WATCH)"]:::storageStyle
+        ExpiryDaemon["Probabilistic Active Expiry Sweeper"]:::storageStyle
     end
 
-    %% Routing & Dispatching
-    subgraph ExecutionLayer["Command Dispatcher & Routing"]
-        Dispatcher["CommandDispatcher (35+ Command Handlers)"]
+    %% 4. Persistence & Replication
+    subgraph Persistence ["4. Persistence & Cluster Replication"]
+        AOF["AofWriter (Write-Through Log & BGREWRITEAOF)"]:::persistStyle
+        RDB["RdbWriter / RdbLoader (SAVE / BGSAVE dump.rdb)"]:::persistStyle
+        Replication["ReplicationManager (Leader / Follower Stream)"]:::persistStyle
     end
 
-    %% Storage & Transactions
-    subgraph StorageLayer["Storage & Transaction Engine"]
-        StorageEngine["InMemoryStorage (ConcurrentHashMap)"]
-        WatchMgr["WatchManager (Optimistic Key Locking)"]
-        TxState["TransactionState (MULTI / EXEC / DISCARD)"]
-        LRUEngine["Approximated LRU Eviction"]
-    end
+    %% Simple Flow Connections
+    CLI -->|TCP Port 6379| NioServer
+    CustomCLI -->|TCP Port 6379| NioServer
+    WebUI -->|HTTP Port 6380| Memory
 
-    %% Persistence Layer
-    subgraph PersistenceLayer["Dual Persistence Engine"]
-        AOF["AofWriter / AofLoader (everysec fsync & BGREWRITEAOF)"]
-        RDB["RdbWriter / RdbLoader (SAVE / BGSAVE Binary Snapshots)"]
-    end
-
-    %% Replication Engine
-    subgraph ReplicationLayer["Leader-Follower Replication Engine"]
-        ReplMgr["ReplicationManager (Master / Replica Roles)"]
-        Psync["PSYNC / RDB Full Resync Stream"]
-        ReplStream["Real-Time Non-Blocking Write Stream"]
-    end
-
-    %% Admin & Monitoring
-    subgraph AdminLayer["Embedded Admin API & Dashboard"]
-        AdminHTTP["AdminHttpServer (JSON Endpoints /stats, /memory, /keys)"]
-    end
-
-    %% Interactions & Flows
-    Config --> Server
-    CLI -->|TCP Port 6379| Server
-    CustomCLI -->|TCP Port 6379| Server
-    WebBrowser -->|HTTP Port 6380| AdminHTTP
-    ReplicaNode <-->|PSYNC / Command Stream| ReplMgr
-
-    Server --> NioSession
-    NioSession --> RespParser
+    NioServer --> RespParser
     RespParser --> Dispatcher
 
-    Dispatcher --> HelloCmd
-    Dispatcher --> StorageEngine
-    Dispatcher --> TxState
-    TxState --> WatchMgr
+    Dispatcher --> Memory
+    Dispatcher --> Transactions
+    Transactions --> Memory
 
-    Dispatcher -->|Write-Through Mutating Ops| AOF
-    Dispatcher -->|SAVE / BGSAVE| RDB
-    Dispatcher -->|Broadcast Writes| ReplMgr
-
-    ReplMgr --> Psync
-    ReplMgr --> ReplStream
-    Psync --> RDB
-
-    ActiveExpiry --> StorageEngine
-    LRUEngine --> StorageEngine
-    AdminHTTP --> StorageEngine
-    AdminHTTP --> ConnectionMgr
+    Dispatcher -->|Write Log| AOF
+    Dispatcher -->|Binary Snapshot| RDB
+    Dispatcher -->|Live Stream| Replication
+    ExpiryDaemon -->|Sweeps Expired Keys| Memory
 ```
