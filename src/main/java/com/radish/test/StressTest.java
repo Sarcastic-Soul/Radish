@@ -18,6 +18,11 @@ import java.util.concurrent.atomic.*;
  *   <li>Key cardinality stress (100 000 unique keys)</li>
  * </ol>
  */
+import com.radish.config.ServerConfig;
+import com.radish.server.RadishServer;
+import java.io.IOException;
+import java.net.Socket;
+
 public class StressTest {
 
     private static final String HOST = "localhost";
@@ -29,7 +34,28 @@ public class StressTest {
     private static final String RESET = "\u001B[0m";
 
     public static void main(String[] args) throws Exception {
-        new StressTest().runAll();
+        RadishServer autoServer = null;
+        try (Socket socket = new Socket(HOST, PORT)) {
+            // Server is active
+        } catch (IOException e) {
+            ServerConfig config = new ServerConfig();
+            config.setPort(PORT);
+            config.setAofEnabled(false);
+            config.setRdbEnabled(false);
+            config.setAdminApiEnabled(false);
+            autoServer = new RadishServer(config);
+            RadishServer s = autoServer;
+            new Thread(s::start, "StressTest-AutoServer").start();
+            Thread.sleep(1000);
+        }
+
+        try {
+            new StressTest().runAll();
+        } finally {
+            if (autoServer != null) {
+                autoServer.stop();
+            }
+        }
     }
 
     private void runAll() throws Exception {

@@ -21,6 +21,9 @@ import java.util.concurrent.atomic.*;
  *
  * <p>Run against a live Radish server on localhost:6379.
  */
+import com.radish.config.ServerConfig;
+import com.radish.server.RadishServer;
+
 public class ConcurrencyTest {
 
     private static final String HOST = "localhost";
@@ -37,7 +40,28 @@ public class ConcurrencyTest {
     private final AtomicInteger failed = new AtomicInteger(0);
 
     public static void main(String[] args) throws Exception {
-        new ConcurrencyTest().runAll();
+        RadishServer autoServer = null;
+        try (Socket socket = new Socket(HOST, PORT)) {
+            // Server is active
+        } catch (IOException e) {
+            ServerConfig config = new ServerConfig();
+            config.setPort(PORT);
+            config.setAofEnabled(false);
+            config.setRdbEnabled(false);
+            config.setAdminApiEnabled(false);
+            autoServer = new RadishServer(config);
+            RadishServer s = autoServer;
+            new Thread(s::start, "ConcurrencyTest-AutoServer").start();
+            Thread.sleep(1000);
+        }
+
+        try {
+            new ConcurrencyTest().runAll();
+        } finally {
+            if (autoServer != null) {
+                autoServer.stop();
+            }
+        }
     }
 
     private void runAll() throws Exception {
