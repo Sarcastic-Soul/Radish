@@ -24,3 +24,5 @@ radish-rewrite.aof.tmp
 .Trashes
 ehthumbs.db
 Thumbs.db
+
+dump.rdb
