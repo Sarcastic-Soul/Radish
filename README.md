@@ -2,6 +2,15 @@
 
 A fast, lightweight, RESP2/RESP3-compatible in-memory Redis server built entirely in Java from scratch — no external dependencies. Connect to it with `redis-cli` or any standard Redis client library.
 
+![Radish Live Demo](demo.gif)
+
+<details>
+<summary>📐 View Architecture Diagram</summary>
+
+![Radish Architecture](arch.png)
+
+</details>
+
 ---
 
 ## 🚀 Quick Start
