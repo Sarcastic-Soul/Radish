@@ -64,13 +64,30 @@ redis-benchmark -c 50 -n 100000 -q
 * **Full Features Enabled**: `everysec` AOF Background Sync, RDB Snapshotting, Probabilistic Expiry, and Approximated LRU.
 * Java NIO event loop
 
+### Memory & System Footprint
+
+| Metric | Value |
+| ------------------- | -------------: |
+| Concurrent Clients  |              50 |
+| Requests            |         100,000 |
+| Peak Memory         |          ~24 MB |
+| Average Latency     |          0.17 ms |
+| Median Latency      |          0.15 ms |
+| Aggregate Throughput | ~165,000 req/s |
+
+> The ~165K req/sec figure is the aggregate throughput across the full `redis-benchmark -c 50 -n 100000 -q` run (all command types combined); per-command breakdowns range from ~144K (SET) to ~175K (GET) req/sec, as shown above.
+
 ### Comparison with Redis
+
+Benchmarks performed on the same machine to contrast Radish (Pure Java) against the industry-standard Redis (C).
 
 | Metric | Radish (Java) | Redis (C) |
 |---------|-------:|------:|
 | PING | 151k req/s | 210k req/s |
 | GET | 175k req/s | 220k req/s |
 | SET | 144k req/s | 205k req/s |
+
+> While Redis remains faster due to its highly optimized C implementation, Radish demonstrates comparable architecture and achieves extremely high throughput using pure Java and Java NIO, even with full disk durability and memory eviction enabled.
 
 ---
 
