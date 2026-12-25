@@ -115,7 +115,51 @@ public class CommandHandlerUnitTest {
         assertEquals(RespSimpleString.OK, flushAllCmd.execute(List.of()));
         assertEquals(0, dbSizeCmd.execute(List.of()));
 
-        // 9. Persistence commands (SAVE, BGSAVE)
+        // 9. SET options (EX, PX, NX, XX)
+        System.out.println("Testing SET options (EX, PX, NX, XX)...");
+        assertEquals(RespSimpleString.OK, setCmd.execute(List.of("opt", "v1", "EX", "100")));
+        long setTtl = ((Number) pttlCmd.execute(List.of("opt"))).longValue();
+        if (setTtl <= 99000 || setTtl > 100000) throw new RuntimeException("SET EX ignored, PTTL: " + setTtl);
+
+        // A plain SET clears the old TTL
+        setCmd.execute(List.of("opt", "v2"));
+        assertEquals(-1L, ttlCmd.execute(List.of("opt")));
+
+        assertEquals(RespSimpleString.OK, setCmd.execute(List.of("opt", "v3", "px", "5000")));
+        long setPttl = ((Number) pttlCmd.execute(List.of("opt"))).longValue();
+        if (setPttl <= 4000 || setPttl > 5000) throw new RuntimeException("SET PX ignored, PTTL: " + setPttl);
+
+        // Failed NX / XX return nil and change nothing
+        assertEquals(null, setCmd.execute(List.of("opt", "v4", "NX", "EX", "100")));
+        assertEquals("v3", getCmd.execute(List.of("opt")));
+        if (((Number) pttlCmd.execute(List.of("opt"))).longValue() > 5000) throw new RuntimeException("Failed NX changed TTL");
+        assertEquals(null, setCmd.execute(List.of("absent", "v", "XX")));
+        assertEquals(null, getCmd.execute(List.of("absent")));
+
+        // Successful NX / XX, options in any order and case
+        assertEquals(RespSimpleString.OK, setCmd.execute(List.of("fresh", "v", "eX", "100", "nx")));
+        assertEquals(RespSimpleString.OK, setCmd.execute(List.of("fresh", "w", "Xx")));
+        assertEquals("w", getCmd.execute(List.of("fresh")));
+        assertEquals(-1L, ttlCmd.execute(List.of("fresh")));
+
+        String badTime = "ERR invalid expire time in 'set' command";
+        assertError(badTime, setCmd.execute(List.of("bad", "v", "EX", "0")));
+        assertError(badTime, setCmd.execute(List.of("bad", "v", "PX", "-5")));
+        assertError(badTime, setCmd.execute(List.of("bad", "v", "EX", String.valueOf(Long.MAX_VALUE))));
+        assertError(badTime, setCmd.execute(List.of("bad", "v", "PX", String.valueOf(Long.MAX_VALUE))));
+        assertError("ERR value is not an integer or out of range", setCmd.execute(List.of("bad", "v", "EX", "abc")));
+        for (List<String> badArgs : List.of(
+                List.of("bad", "v", "EX", "10", "PX", "10"),
+                List.of("bad", "v", "NX", "XX"),
+                List.of("bad", "v", "EX"),
+                List.of("bad", "v", "KEEPTTL"),
+                List.of("bad", "v", "GET"),
+                List.of("bad", "v", "junk"))) {
+            assertError("ERR syntax error", setCmd.execute(badArgs));
+        }
+        assertEquals(null, getCmd.execute(List.of("bad")));
+
+        // 10. Persistence commands (SAVE, BGSAVE)
         System.out.println("Testing SAVE & BGSAVE handlers...");
         setCmd.execute(List.of("saveKey", "saveVal"));
         SaveCommand saveCmd = new SaveCommand(storage, "unit_test_dump.rdb");
@@ -132,6 +176,11 @@ public class CommandHandlerUnitTest {
         new File("unit_test_bg_dump.rdb").delete();
 
         System.out.println("✅ ALL COMMAND HANDLER UNIT TESTS PASSED!");
+    }
+
+    private static void assertError(String message, Object actual) {
+        if (actual instanceof RespError err && message.equals(err.getMessage())) return;
+        throw new RuntimeException("Expected error: " + message + " Got: " + actual);
     }
 
     private static void assertEquals(Object expected, Object actual) {

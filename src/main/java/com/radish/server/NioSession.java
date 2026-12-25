@@ -68,12 +68,11 @@ public class NioSession {
                 break;
             }
 
+            // A null result is a reply too: it is encoded as nil
             Object result = handleCommand(command);
-            if (result != null) {
-                byte[] encoded = RespEncoder.encode(result, protocolVersion);
-                writeBuffer = ensureWriteCapacity(writeBuffer, encoded.length);
-                writeBuffer.put(encoded);
-            }
+            byte[] encoded = RespEncoder.encode(result, protocolVersion);
+            writeBuffer = ensureWriteCapacity(writeBuffer, encoded.length);
+            writeBuffer.put(encoded);
         }
 
         if (readBuffer.hasRemaining()) {

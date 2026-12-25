@@ -156,13 +156,17 @@ public class CommandDispatcher {
 
         Object result = handler.execute(command.getArguments());
 
-        if (!(result instanceof RespError) && WRITE_COMMANDS.contains(command.getCommand())) {
+        boolean isSet = command.getCommand().equals("SET");
+        boolean conditionFailed = isSet && result == null; // SET NX/XX changed nothing
+
+        if (!(result instanceof RespError) && !conditionFailed && WRITE_COMMANDS.contains(command.getCommand())) {
+            RespCommand record = isSet ? SetCommand.withoutCondition(command) : command;
             // AOF write-through
             if (aofWriter != null) {
-                aofWriter.write(command.getCommand(), command.getArguments());
+                aofWriter.write(record.getCommand(), record.getArguments());
             }
             // Replication streaming
-            replicationManager.broadcast(command);
+            replicationManager.broadcast(record);
         }
 
         return result;
