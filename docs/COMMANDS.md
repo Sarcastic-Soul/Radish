@@ -42,7 +42,7 @@ This document lists all the commands currently supported by the Radish server, a
 
 | Command | Arguments | Complexity | Description | Return Value |
 |---------|-----------|------------|-------------|--------------|
-| **SET** | `key value` | O(1) | Set `key` to hold the string `value`. | Simple string `OK`. |
+| **SET** | `key value [NX \| XX] [EX seconds \| PX ms]` | O(1) | Set `key` to hold the string `value`. `NX` sets only a new key, `XX` only an existing one. | Simple string `OK`, or nil if `NX`/`XX` is not met. |
 | **SETNX**| `key value` | O(1) | Sets key to value only if key does not exist. | Integer (`1` if set, `0` if key exists). |
 | **SETEX**| `key seconds value`| O(1) | Sets key to value with expiration in seconds. | Simple string `OK`. |
 | **PSETEX**| `key ms value` | O(1) | Sets key to value with expiration in milliseconds. | Simple string `OK`. |

@@ -65,7 +65,8 @@ One local run of `redis-benchmark -c 50 -n 100000 -q` with AOF set to `everysec`
 
 ## Known limits
 
-- `SET` takes only a key and a value. Options such as `EX` are ignored, so use `SETEX` or `EXPIRE` for a time to live.
+- `SET` supports `EX`, `PX`, `NX` and `XX`. Other options, such as `KEEPTTL`, return an error.
+- After a restart with AOF on, a key with a time to live starts its full countdown again.
 - On restart the server loads the RDB snapshot and then replays the whole AOF. If both exist, commands such as `INCR` and `LPUSH` can be applied twice.
 - A replica drops its link after 30 seconds without writes from the leader.
 - The TLS settings in the config file are read but TLS is not implemented.
