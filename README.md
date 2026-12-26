@@ -8,7 +8,7 @@ A Redis-compatible in-memory server written from scratch in Java, using only the
 
 ## Demo
 
-https://github.com/user-attachments/assets/c93cd7f0-3f01-49e1-ba22-120b0a2e9a7a
+https://github.com/user-attachments/assets/1b4ff70a-24ec-4c1c-9483-814130b50d6b
 
 ## What is inside
 
